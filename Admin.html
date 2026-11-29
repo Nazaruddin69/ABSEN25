@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panel Admin - Sistem Absensi Barcode Tunggal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    #qrcode-container img, #qrcode-container canvas,
+    #modal-qrcode img, #modal-qrcode canvas {
+      margin: 0 auto;
+    }
+    @media print {
+      body * { visibility: hidden; }
+      #print-area, #print-area * { visibility: visible; }
+      #print-area {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: white;
+        padding: 2rem;
+      }
+    }
+  </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+  <!-- HEADER ADMIN -->
+  <header class="bg-slate-900 text-white shadow-lg sticky top-0 z-30 border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-full bg-slate-800 flex items-center justify-center border border-slate-700 overflow-hidden shrink-0">
+          <img src="FIX.png" alt="Logo Geomatika" class="w-full h-full object-cover rounded-full" />
+        </div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight flex items-center gap-2">
+            Panel Admin Absensi
+            <span class="text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-2.5 py-0.5 rounded-full">
+              Administrator
+            </span>
+          </h1>
+          <p class="text-xs text-slate-400">Kontrol Barcode Sesi Tunggal, Kehadiran Massal &amp; Export CSV</p>
+        </div>
+      </div>
+
+      <!-- Jam Real-Time & Pengaturan Batas Terlambat -->
+      <div class="flex flex-wrap items-center gap-3">
+        <a
+          href="peserta.html"
+          target="_blank"
+          class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl transition inline-flex items-center gap-1.5"
+        >
+          <i class="fa-solid fa-arrow-up-right-from-square"></i> Buka Halaman Peserta
+        </a>
+
+        <div class="bg-slate-800/90 border border-slate-700 rounded-xl px-4 py-2 text-right">
+          <div id="realtime-clock" class="font-mono-code text-2xl font-bold text-emerald-400 tracking-wider">00:00:00</div>
+          <div id="realtime-date" class="text-xs text-slate-300">Memuat tanggal...</div>
+        </div>
+
+        <div class="bg-slate-800/90 border border-slate-700 rounded-xl px-3.5 py-2">
+          <label for="late-threshold" class="block text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-0.5">
+            Batas Terlambat
+          </label>
+          <input
+            type="time"
+            id="late-threshold"
+            step="1"
+            value="08:00:00"
+            onchange="saveSettings()"
+            class="bg-slate-900 text-white font-mono-code text-sm rounded-lg px-2.5 py-1 border border-slate-600 focus:outline-none focus:border-indigo-500"
+          />
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- KONTEN UTAMA ADMIN -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- BARIS 1: KARTU BARCODE TUNGGAL & INPUT ADMIN -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- BARCODE & QR SESI TUNGGAL (5 KOLOM) -->
+      <section class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="font-bold text-slate-800 flex items-center gap-2">
+              <i class="fa-solid fa-qrcode text-indigo-600"></i>
+              Barcode &amp; QR Sesi Tunggal
+            </h2>
+            <span class="text-xs font-medium bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-full">
+              Tampilkan ke Peserta
+            </span>
+          </div>
+
+          <div class="flex gap-2 mb-4">
+            <input
+              type="text"
+              id="session-code-input"
+              value="ABSEN-ANGKATAN-2026"
+              placeholder="Kode Sesi Absensi..."
+              class="flex-1 font-mono-code text-sm bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <button
+              onclick="updateSingleBarcode()"
+              class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2 rounded-xl transition cursor-pointer"
+            >
+              Perbarui
+            </button>
+          </div>
+
+          <div id="print-area" class="bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl p-4 text-center space-y-3">
+            <div class="text-xs font-bold uppercase tracking-widest text-slate-500">
+              SCAN UNTUK ABSENSI PESERTA
+            </div>
+            <div class="flex justify-center overflow-x-auto bg-white p-2 rounded-xl border border-slate-200">
+              <svg id="single-barcode-svg"></svg>
+            </div>
+            <div class="bg-white p-3 rounded-xl border border-slate-200 inline-block">
+              <div id="qrcode-container"></div>
+            </div>
+            <div id="session-code-label" class="font-mono-code text-sm font-bold text-slate-700">
+              ABSEN-ANGKATAN-2026
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 mt-4">
+          <button
+            onclick="openFullscreenBarcode()"
+            class="flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold py-2.5 px-3 rounded-xl transition cursor-pointer"
+          >
+            <i class="fa-solid fa-expand"></i> Proyektor
+          </button>
+          <button
+            onclick="downloadSingleBarcodePNG()"
+            class="flex items-center justify-center gap-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold py-2.5 px-3 rounded-xl transition cursor-pointer"
+          >
+            <i class="fa-solid fa-download"></i> PNG
+          </button>
+          <button
+            onclick="window.print()"
+            class="flex items-center justify-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold py-2.5 px-3 rounded-xl transition cursor-pointer"
+          >
+            <i class="fa-solid fa-print"></i> Cetak
+          </button>
+        </div>
+      </section>
+
+      <!-- PANEL TAMBAH PESERTA & ABSEN MANUAL ADMIN (7 KOLOM) -->
+      <section class="lg:col-span-7 flex flex-col gap-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex-1 flex flex-col justify-between space-y-5">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="font-bold text-slate-800 flex items-center gap-2">
+                <i class="fa-solid fa-user-shield text-indigo-600"></i>
+                Input Cepat &amp; Registrasi Peserta (Admin)
+              </h2>
+              <span class="text-xs text-emerald-600 font-semibold flex items-center gap-1">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Live Sync Aktif
+              </span>
+            </div>
+
+            <form onsubmit="handleAdminQuickAbsen(event)" class="space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div class="sm:col-span-4">
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">NIM Peserta</label>
+                  <input
+                    type="text"
+                    id="admin-nim"
+                    list="nim-datalist"
+                    oninput="syncAdminName()"
+                    placeholder="Ketik NIM..."
+                    required
+                    class="w-full font-mono-code bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <datalist id="nim-datalist"></datalist>
+                </div>
+                <div class="sm:col-span-8">
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Lengkap</label>
+                  <input
+                    type="text"
+                    id="admin-nama"
+                    list="nama-datalist"
+                    placeholder="Nama Peserta..."
+                    required
+                    class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <datalist id="nama-datalist"></datalist>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="submit"
+                  class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs py-3 px-4 rounded-xl shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <i class="fa-solid fa-check-circle"></i> Simpan &amp; Tandai Hadir
+                </button>
+                <button
+                  type="button"
+                  onclick="addOnlyParticipant()"
+                  class="bg-slate-800 hover:bg-slate-900 text-white font-semibold text-xs py-3 px-4 rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <i class="fa-solid fa-user-plus"></i> Daftar Saja (Belum Hadir)
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs text-slate-600 space-y-1">
+            <div class="font-bold text-slate-700"><i class="fa-solid fa-circle-info text-indigo-600 mr-1"></i> Info Sinkronisasi 2 Versi:</div>
+            <p>Setiap peserta yang melakukan presensi melalui <b>peserta.html</b> otomatis muncul di tabel admin di bawah ini secara real-time.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- BARIS 2: STATISTIK RINGKAS -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <div class="text-xs font-semibold text-slate-500 uppercase">Total Peserta</div>
+        <div id="stat-total" class="text-2xl font-extrabold text-slate-800 mt-1">0</div>
+      </div>
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <div class="text-xs font-semibold text-emerald-600 uppercase">Hadir Tepat Waktu</div>
+        <div id="stat-hadir" class="text-2xl font-extrabold text-emerald-600 mt-1">0</div>
+      </div>
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <div class="text-xs font-semibold text-amber-600 uppercase">Terlambat</div>
+        <div id="stat-terlambat" class="text-2xl font-extrabold text-amber-600 mt-1">0</div>
+      </div>
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <div class="text-xs font-semibold text-rose-600 uppercase">Belum Hadir</div>
+        <div id="stat-belum" class="text-2xl font-extrabold text-rose-600 mt-1">0</div>
+      </div>
+    </div>
+
+    <!-- BARIS 3: TABEL & AKSI MENYELURUH ADMIN -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="p-5 border-b border-slate-200 space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-slate-800">Rekap Kehadiran Peserta</h2>
+            <p class="text-xs text-slate-500">Kelola presensi menyeluruh, hapus data, atau unduh laporan CSV.</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              onclick="confirmAction('markAll')"
+              class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <i class="fa-solid fa-check-double"></i> Absen Semua Sekaligus
+            </button>
+            <button
+              onclick="confirmAction('resetAll')"
+              class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <i class="fa-solid fa-rotate-left"></i> Reset Status Semua
+            </button>
+            <button
+              onclick="confirmAction('deleteAll')"
+              class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <i class="fa-solid fa-trash-can"></i> Hapus Menyeluruh
+            </button>
+            <button
+              onclick="confirmAction('restoreDefault')"
+              class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3.5 py-2.5 rounded-xl transition inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <i class="fa-solid fa-database"></i> Muat 138 Peserta
+            </button>
+            <button
+              onclick="exportToCSV()"
+              class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <i class="fa-solid fa-file-csv"></i> Export CSV
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-3 pt-2">
+          <div class="relative flex-1">
+            <input
+              type="text"
+              id="search-table"
+              oninput="renderTable()"
+              placeholder="Cari NIM atau nama peserta..."
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <i class="fa-solid fa-search text-slate-400 absolute left-3 top-2.5 text-sm"></i>
+          </div>
+          <select
+            id="filter-status"
+            onchange="renderTable()"
+            class="bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            <option value="ALL">Semua Status</option>
+            <option value="Hadir">Hadir</option>
+            <option value="Terlambat">Terlambat</option>
+            <option value="Belum Hadir">Belum Hadir</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto max-h-[540px] overflow-y-auto">
+        <table class="w-full text-left border-collapse">
+          <thead class="bg-slate-100 text-slate-600 text-xs uppercase tracking-wider sticky top-0 z-10 border-b border-slate-200">
+            <tr>
+              <th class="py-3.5 px-4 font-bold w-14">No</th>
+              <th class="py-3.5 px-4 font-bold w-24">NIM</th>
+              <th class="py-3.5 px-4 font-bold">Nama Lengkap</th>
+              <th class="py-3.5 px-4 font-bold w-36">Status</th>
+              <th class="py-3.5 px-4 font-bold w-32">Waktu Absen</th>
+              <th class="py-3.5 px-4 font-bold w-36">Tanggal</th>
+              <th class="py-3.5 px-4 font-bold text-right w-44">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="attendance-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL PROYEKTOR BARCODE TUNGGAL -->
+  <div id="fullscreen-modal" class="fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-8 text-center relative shadow-2xl space-y-5">
+      <button
+        onclick="closeFullscreenBarcode()"
+        class="absolute top-4 right-4 w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer"
+      >
+        <i class="fa-solid fa-xmark text-lg"></i>
+      </button>
+      <div class="text-xs font-extrabold uppercase tracking-widest text-indigo-600">
+        SCAN QR / BARCODE UNTUK ABSENSI
+      </div>
+      <div class="flex justify-center bg-slate-50 p-4 rounded-2xl border border-slate-200">
+        <svg id="modal-barcode-svg"></svg>
+      </div>
+      <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200 inline-block">
+        <div id="modal-qrcode"></div>
+      </div>
+      <div id="modal-session-label" class="font-mono-code text-lg font-bold text-slate-800"></div>
+      <p class="text-xs text-slate-500">Peserta akan diarahkan otomatis ke form pengisian NIM &amp; Nama.</p>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 bg-slate-900 text-white text-sm font-medium px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5">
+    <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400"></i>
+    <span id="toast-msg">Notifikasi</span>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'absensi_angkatan_shared_v1';
+    const SETTINGS_KEY = 'absensi_angkatan_settings_v1';
+
+    const DEFAULT_PARTICIPANTS = [
+      { nim: "1", nama: "Leni Marizka" }, { nim: "2", nama: "Habibi Qurrotu Aini" },
+      { nim: "3", nama: "Gilang Rafly Hermansyah" }, { nim: "4", nama: "Diva Aulia Putri" },
+      { nim: "5", nama: "Abelia Dwi Ariyanto" }, { nim: "6", nama: "Alya Mufidah" },
+      { nim: "7", nama: "Diffi Putri Athaya" }, { nim: "8", nama: "Aliya Dian Susanti" },
+      { nim: "9", nama: "Afif Ardean" }, { nim: "10", nama: "Siti Nur Asmilah" },
+      { nim: "11", nama: "Krisna Gloria Grace Ambarita" }, { nim: "12", nama: "Windy Oktavia Nadeak" },
+      { nim: "13", nama: "Rayza Virta Safitri" }, { nim: "14", nama: "Syakira Nova Amelya" },
+      { nim: "15", nama: "Naila Sakinah Rendra Putri" }, { nim: "16", nama: "Dimas Rolando Jahri Ndruru" },
+      { nim: "17", nama: "Adelia Afrianti" }, { nim: "18", nama: "Sekar Dwi Asih" },
+      { nim: "19", nama: "Siska E Pakpahan" }, { nim: "20", nama: "Zuhdi Irsadi" },
+      { nim: "21", nama: "Davly Togu Pardamean Simangunsong" }, { nim: "22", nama: "Marcelina Claudia Saragih" },
+      { nim: "23", nama: "Achmad Nazaruddin" }, { nim: "24", nama: "Mahryza Poetra Permana Billah" },
+      { nim: "25", nama: "Dimas Bagus Noor Abyand" }, { nim: "26", nama: "Devina Rahma Saskia" },
+      { nim: "27", nama: "M. Vicky Akbar" }, { nim: "28", nama: "Vina Ulandari" },
+      { nim: "29", nama: "Rafika Dian Amandes" }, { nim: "30", nama: "Melinda Veronika Manik" },
+      { nim: "31", nama: "Athallah Salman" }, { nim: "32", nama: "Sariah Nasari Siallagan" },
+      { nim: "33", nama: "Syifa Al Zahra" }, { nim: "34", nama: "Mella Febryana" },
+      { nim: "35", nama: "RIZKI OKTAVIANI" }, { nim: "36", nama: "M. Irfan" },
+      { nim: "37", nama: "Henrico Dahlan Simatupang" }, { nim: "38", nama: "Noel Christian Desloni. N" },
+      { nim: "39", nama: "Rheifhaldo Firza Navis" }, { nim: "40", nama: "Vivi Amelia Agatha" },
+      { nim: "41", nama: "Hilal Maulid Nazardi" }, { nim: "42", nama: "Zaki Yusuf Qodrowi" },
+      { nim: "43", nama: "Asham Rahan Zalria" }, { nim: "44", nama: "Ajeng Siti Rahayu" },
+      { nim: "45", nama: "Ria Meliyza" }, { nim: "46", nama: "Viki Andrean" },
+      { nim: "47", nama: "Diana Warman" }, { nim: "48", nama: "Intan Nuraisyah" },
+      { nim: "49", nama: "Bintang Nito Alfath" }, { nim: "50", nama: "Hemas Paramesti" },
+      { nim: "51", nama: "Nova Astuti" }, { nim: "52", nama: "Florentina Isabelia Tobing" },
+      { nim: "53", nama: "Beckham Assa Marolop Hutabarat" }, { nim: "54", nama: "Karisa Zahro" },
+      { nim: "55", nama: "Angel Fathonah" }, { nim: "57", nama: "Rahmi Aryati" },
+      { nim: "58", nama: "Lutfi Fadilla" }, { nim: "59", nama: "Dinda Nurhayati" },
+      { nim: "60", nama: "M. Daffa Yufrizal" }, { nim: "61", nama: "Sulthan Araziq" },
+      { nim: "62", nama: "Anugrah Cahyani" }, { nim: "63", nama: "Dion Pratama Simamora" },
+      { nim: "64", nama: "Muhammad Yunus Kifli" }, { nim: "65", nama: "Akbar Damara Daffa" },
+      { nim: "66", nama: "Rizka Aulia Septianingrum" }, { nim: "67", nama: "Agathis Putra Epriza Oktora" },
+      { nim: "68", nama: "Waja Subisma" }, { nim: "69", nama: "Daviya Assyara Lova" },
+      { nim: "70", nama: "Laila Azzahra Putri Ridho" }, { nim: "71", nama: "Sakti Artadinata Ramadhan" },
+      { nim: "72", nama: "Fika Armelia" }, { nim: "73", nama: "Carolins Agatha Br Simbolon" },
+      { nim: "74", nama: "Rasyfa Muhamad Rafli" }, { nim: "75", nama: "Strata Agung Persada M." },
+      { nim: "76", nama: "I Gusti Ayu Windestry Devi" }, { nim: "77", nama: "Ahmad Dahlan Juliawan Hasibuan" },
+      { nim: "78", nama: "Muhammad Aziz" }, { nim: "79", nama: "Dheya Nabila Meisya Putri" },
+      { nim: "80", nama: "Rizki Maulana" }, { nim: "81", nama: "Sasneta Margaretha Sihombing" },
+      { nim: "82", nama: "Yul Dwi Muqarrib" }, { nim: "83", nama: "Ridho Naufal Attalla" },
+      { nim: "84", nama: "Paris Simanjuntak" }, { nim: "86", nama: "Novita Ariyanti" },
+      { nim: "87", nama: "Ananta Krisnanto" }, { nim: "88", nama: "Aldo Priski Sihombing" },
+      { nim: "89", nama: "Zarima Anifah" }, { nim: "90", nama: "Alfansa Eka Widyanto" },
+      { nim: "91", nama: "Charlie Elsan Prasetya Hulu" }, { nim: "92", nama: "Muslim Riadi" },
+      { nim: "93", nama: "Katharina Listania Putri" }, { nim: "95", nama: "Muhammad Daffa" },
+      { nim: "96", nama: "Aditya Prayoga" }, { nim: "97", nama: "Dinda Bintang Julytantia" },
+      { nim: "98", nama: "Brayn Fran's Halomoan Simanjuntak" }, { nim: "99", nama: "Absalom Elbonardo Cesare Hasugian" },
+      { nim: "100", nama: "Ruben Bahari Tampubolon" }, { nim: "101", nama: "Risya Cahya Meivia" },
+      { nim: "102", nama: "M. Raynaldhi Adrico Juniar" }, { nim: "104", nama: "Arjun Oppusunggu" },
+      { nim: "105", nama: "Fahri Putra" }, { nim: "106", nama: "Serin" },
+      { nim: "107", nama: "Philip Anugrah Alexander" }, { nim: "108", nama: "Marchel Ronaldo Simangunsong" },
+      { nim: "109", nama: "Cifli A. Nainggolan" }, { nim: "110", nama: "Patricya Lamtio Sari Pratiwi Nasution" },
+      { nim: "111", nama: "Daffa Tsabitah Akbar" }, { nim: "112", nama: "Dirga Cahyo" },
+      { nim: "113", nama: "Hafizuddin Ghani Ifkar" }, { nim: "114", nama: "Tri Irga Kurniawan. CA" },
+      { nim: "115", nama: "Ammar Abdurrahman" }, { nim: "116", nama: "Repiyana Putri Sahera" },
+      { nim: "117", nama: "Hiskia Edwardo Sijabat" }, { nim: "118", nama: "Bachtiar Riva" },
+      { nim: "119", nama: "Raditya Viendra" }, { nim: "120", nama: "M. Ferdian Yusuf" },
+      { nim: "121", nama: "Marsella Hutagaol" }, { nim: "122", nama: "Farel Hamka Aji Pratama" },
+      { nim: "123", nama: "Esra Dormiana Br. Rumapea" }, { nim: "124", nama: "Kristian Rio Aritonang" },
+      { nim: "125", nama: "Marcellino Fras Jaya Sianipar" }, { nim: "126", nama: "Dimas Miraj Erlangga" },
+      { nim: "128", nama: "Tegar Adi Nugroho" }, { nim: "129", nama: "Rian Dearson Simanjuntak" },
+      { nim: "130", nama: "Dessy Amellina Putri" }, { nim: "131", nama: "Fran Rikki Sianipar" },
+      { nim: "132", nama: "Yusuf Anaqi" }, { nim: "133", nama: "Rasya Risaldo" },
+      { nim: "134", nama: "Syifa Novela Anggraeni" }, { nim: "135", nama: "Made Briandhika Julistio" },
+      { nim: "137", nama: "M. Yudha Farrulian AZ" }, { nim: "138", nama: "Muhammad Kelvin Dedy Hariyadi" },
+      { nim: "139", nama: "M. Anwar Faiz Absor" }, { nim: "140", nama: "Ahmad Pasha Oganta" },
+      { nim: "141", nama: "M. Naufal" }, { nim: "142", nama: "Indra Ryan" },
+      { nim: "143", nama: "Fitrah Al Baihaqi" }
+    ];
+
+    let participants = [];
+
+    document.addEventListener('DOMContentLoaded', () => {
+      loadSettings();
+      startRealtimeClock();
+      loadData();
+      updateSingleBarcode();
+
+      // Sinkronisasi otomatis jika tab peserta mengirim absensi baru
+      window.addEventListener('storage', (e) => {
+        if (e.key === STORAGE_KEY) {
+          loadData();
+          showToast('Data kehadiran baru masuk dari peserta!');
+        }
+      });
+    });
+
+    function loadSettings() {
+      const saved = localStorage.getItem(SETTINGS_KEY);
+      if (saved) {
+        const s = JSON.parse(saved);
+        if (s.sessionCode) document.getElementById('session-code-input').value = s.sessionCode;
+        if (s.lateThreshold) document.getElementById('late-threshold').value = s.lateThreshold;
+      }
+    }
+
+    function saveSettings() {
+      const settings = {
+        sessionCode: document.getElementById('session-code-input').value.trim() || 'ABSEN-ANGKATAN-2026',
+        lateThreshold: document.getElementById('late-threshold').value || '08:00:00'
+      };
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    }
+
+    function startRealtimeClock() {
+      const update = () => {
+        const now = new Date();
+        document.getElementById('realtime-clock').textContent = now.toLocaleTimeString('id-ID', { hour12: false });
+        document.getElementById('realtime-date').textContent = now.toLocaleDateString('id-ID', {
+          weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+        });
+      };
+      update();
+      setInterval(update, 1000);
+    }
+
+    function getCurrentTimestamp() {
+      const now = new Date();
+      const time = now.toTimeString().split(' ')[0];
+      const date = now.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' });
+      const threshold = document.getElementById('late-threshold').value || '08:00:00';
+      const status = time > threshold ? 'Terlambat' : 'Hadir';
+      return { time, date, status };
+    }
+
+    // QR Code diarahkan langsung ke halaman peserta.html
+    function getParticipantScanUrl(code) {
+      if (window.location.protocol.startsWith('http')) {
+        const basePath = window.location.href.replace(/admin\.html.*$/, 'peserta.html');
+        return `${basePath}?scan=${encodeURIComponent(code)}`;
+      }
+      return `peserta.html?scan=${encodeURIComponent(code)}`;
+    }
+
+    function updateSingleBarcode() {
+      const code = document.getElementById('session-code-input').value.trim() || 'ABSEN-ANGKATAN-2026';
+      document.getElementById('session-code-label').textContent = code;
+      saveSettings();
+
+      JsBarcode('#single-barcode-svg', code, {
+        format: 'CODE128', lineColor: '#0f172a', width: 2, height: 55, displayValue: false, margin: 4
+      });
+
+      const qrContainer = document.getElementById('qrcode-container');
+      qrContainer.innerHTML = '';
+      new QRCode(qrContainer, {
+        text: getParticipantScanUrl(code), width: 110, height: 110, colorDark: '#0f172a', colorLight: '#ffffff'
+      });
+    }
+
+    function openFullscreenBarcode() {
+      const code = document.getElementById('session-code-input').value.trim() || 'ABSEN-ANGKATAN-2026';
+      document.getElementById('modal-session-label').textContent = code;
+      JsBarcode('#modal-barcode-svg', code, {
+        format: 'CODE128', lineColor: '#0f172a', width: 2.5, height: 75, displayValue: false
+      });
+      const modalQr = document.getElementById('modal-qrcode');
+      modalQr.innerHTML = '';
+      new QRCode(modalQr, {
+        text: getParticipantScanUrl(code), width: 180, height: 180, colorDark: '#0f172a', colorLight: '#ffffff'
+      });
+      const modal = document.getElementById('fullscreen-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeFullscreenBarcode() {
+      const modal = document.getElementById('fullscreen-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function downloadSingleBarcodePNG() {
+      const svg = document.getElementById('single-barcode-svg');
+      const serializer = new XMLSerializer();
+      const svgStr = serializer.serializeToString(svg);
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      const img = new Image();
+      img.onload = () => {
+        canvas.width = img.width + 40;
+        canvas.height = img.height + 40;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 20, 20);
+        const link = document.createElement('a');
+        link.download = 'Barcode-Tunggal-Absensi.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+      };
+      img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgStr)));
+    }
+
+    function loadData() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        participants = JSON.parse(saved);
+      } else {
+        participants = DEFAULT_PARTICIPANTS.map(p => ({
+          nim: p.nim, nama: p.nama, status: 'Belum Hadir', waktu: '-', tanggal: '-'
+        }));
+        saveData();
+      }
+      document.getElementById('nim-datalist').innerHTML = participants.map(p => `<option value="${p.nim}">${p.nama}</option>`).join('');
+      document.getElementById('nama-datalist').innerHTML = participants.map(p => `<option value="${p.nama}">NIM: ${p.nim}</option>`).join('');
+      renderTable();
+    }
+
+    function saveData() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(participants));
+      renderTable();
+    }
+
+    function syncAdminName() {
+      const nim = document.getElementById('admin-nim').value.trim();
+      const found = participants.find(p => p.nim.toLowerCase() === nim.toLowerCase());
+      if (found) document.getElementById('admin-nama').value = found.nama;
+    }
+
+    function handleAdminQuickAbsen(e) {
+      e.preventDefault();
+      const nim = document.getElementById('admin-nim').value.trim();
+      const nama = document.getElementById('admin-nama').value.trim();
+      if (!nim || !nama) return;
+
+      const { time, date, status } = getCurrentTimestamp();
+      const idx = participants.findIndex(p => p.nim.toLowerCase() === nim.toLowerCase());
+      if (idx !== -1) {
+        participants[idx] = { nim, nama, status, waktu: time, tanggal: date };
+      } else {
+        participants.unshift({ nim, nama, status, waktu: time, tanggal: date });
+      }
+      document.getElementById('admin-nim').value = '';
+      document.getElementById('admin-nama').value = '';
+      saveData();
+      showToast(`[NIM ${nim}] ${nama} dicatat ${status}`);
+    }
+
+    function addOnlyParticipant() {
+      const nim = document.getElementById('admin-nim').value.trim();
+      const nama = document.getElementById('admin-nama').value.trim();
+      if (!nim || !nama) {
+        showToast('Isi NIM dan Nama terlebih dahulu', 'error');
+        return;
+      }
+      if (participants.some(p => p.nim.toLowerCase() === nim.toLowerCase())) {
+        showToast(`NIM ${nim} sudah terdaftar`, 'error');
+        return;
+      }
+      participants.unshift({ nim, nama, status: 'Belum Hadir', waktu: '-', tanggal: '-' });
+      document.getElementById('admin-nim').value = '';
+      document.getElementById('admin-nama').value = '';
+      saveData();
+      showToast(`Peserta ${nama} ditambahkan`);
+    }
+
+    function toggleAttendance(nim) {
+      const idx = participants.findIndex(p => p.nim === nim);
+      if (idx === -1) return;
+      if (participants[idx].status === 'Belum Hadir') {
+        const { time, date, status } = getCurrentTimestamp();
+        participants[idx].status = status;
+        participants[idx].waktu = time;
+        participants[idx].tanggal = date;
+      } else {
+        participants[idx].status = 'Belum Hadir';
+        participants[idx].waktu = '-';
+        participants[idx].tanggal = '-';
+      }
+      saveData();
+    }
+
+    function deleteParticipant(nim) {
+      participants = participants.filter(p => p.nim !== nim);
+      saveData();
+      showToast('Peserta dihapus');
+    }
+
+    function confirmAction(type) {
+      if (type === 'markAll') {
+        if (!confirm('Tandai SEMUA peserta sebagai hadir sekarang?')) return;
+        const { time, date, status } = getCurrentTimestamp();
+        participants = participants.map(p => ({
+          ...p,
+          status: p.status === 'Belum Hadir' ? status : p.status,
+          waktu: p.waktu === '-' ? time : p.waktu,
+          tanggal: p.tanggal === '-' ? date : p.tanggal
+        }));
+        saveData();
+        showToast(`Seluruh peserta diabsen (${time})`);
+      } else if (type === 'resetAll') {
+        if (!confirm('Reset status kehadiran SEMUA peserta?')) return;
+        participants = participants.map(p => ({ ...p, status: 'Belum Hadir', waktu: '-', tanggal: '-' }));
+        saveData();
+        showToast('Seluruh status absensi direset');
+      } else if (type === 'deleteAll') {
+        if (!confirm('PERINGATAN: Hapus SEMUA data peserta secara menyeluruh?')) return;
+        participants = [];
+        saveData();
+        showToast('Seluruh data peserta dihapus');
+      } else if (type === 'restoreDefault') {
+        if (!confirm('Muat ulang daftar bawaan 138 peserta?')) return;
+        participants = DEFAULT_PARTICIPANTS.map(p => ({
+          nim: p.nim, nama: p.nama, status: 'Belum Hadir', waktu: '-', tanggal: '-'
+        }));
+        saveData();
+        showToast('138 data peserta dimuat ulang');
+      }
+    }
+
+    function renderTable() {
+      const keyword = document.getElementById('search-table').value.toLowerCase();
+      const filterStatus = document.getElementById('filter-status').value;
+
+      document.getElementById('stat-total').textContent = participants.length;
+      document.getElementById('stat-hadir').textContent = participants.filter(p => p.status === 'Hadir').length;
+      document.getElementById('stat-terlambat').textContent = participants.filter(p => p.status === 'Terlambat').length;
+      document.getElementById('stat-belum').textContent = participants.filter(p => p.status === 'Belum Hadir').length;
+
+      const filtered = participants.filter(p => {
+        const matchText = p.nim.toLowerCase().includes(keyword) || p.nama.toLowerCase().includes(keyword);
+        const matchStatus = filterStatus === 'ALL' || p.status === filterStatus;
+        return matchText && matchStatus;
+      });
+
+      const tbody = document.getElementById('attendance-tbody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-slate-400">Tidak ada data peserta.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((p, index) => {
+        let badgeClass = 'bg-slate-100 text-slate-600';
+        if (p.status === 'Hadir') badgeClass = 'bg-emerald-100 text-emerald-700';
+        if (p.status === 'Terlambat') badgeClass = 'bg-amber-100 text-amber-700';
+        const isAbsent = p.status === 'Belum Hadir';
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-3 px-4 text-slate-400 font-medium">${index + 1}</td>
+            <td class="py-3 px-4 font-mono-code font-bold text-slate-700">${p.nim}</td>
+            <td class="py-3 px-4 font-semibold text-slate-800">${p.nama}</td>
+            <td class="py-3 px-4">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${badgeClass}">${p.status}</span>
+            </td>
+            <td class="py-3 px-4 font-mono-code text-xs text-slate-600">${p.waktu}</td>
+            <td class="py-3 px-4 text-xs text-slate-600">${p.tanggal}</td>
+            <td class="py-3 px-4 text-right space-x-1">
+              <button
+                onclick="toggleAttendance('${p.nim}')"
+                class="${isAbsent ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-amber-100 hover:bg-amber-200 text-amber-800'} text-xs font-semibold px-2.5 py-1.5 rounded-lg transition cursor-pointer"
+              >
+                ${isAbsent ? 'Absen' : 'Batal'}
+              </button>
+              <button
+                onclick="deleteParticipant('${p.nim}')"
+                class="bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition cursor-pointer"
+              >
+                <i class="fa-solid fa-trash"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function exportToCSV() {
+      if (participants.length === 0) {
+        showToast('Tidak ada data untuk diexport!', 'error');
+        return;
+      }
+      const headers = ['No', 'NIM', 'Nama', 'Status', 'Waktu Absen', 'Tanggal'];
+      const rows = participants.map((p, idx) => [
+        idx + 1,
+        `"${p.nim.replace(/"/g, '""')}"`,
+        `"${p.nama.replace(/"/g, '""')}"`,
+        `"${p.status}"`,
+        `"${p.waktu}"`,
+        `"${p.tanggal}"`
+      ]);
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `Absensi_Angkatan_${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+      showToast('File CSV berhasil diunduh');
+    }
+
+    let toastTimeout;
+    function showToast(message, type = 'success') {
+      const toast = document.getElementById('toast');
+      const icon = document.getElementById('toast-icon');
+      document.getElementById('toast-msg').textContent = message;
+      icon.className = type === 'error'
+        ? 'fa-solid fa-circle-exclamation text-rose-400'
+        : 'fa-solid fa-circle-check text-emerald-400';
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => toast.classList.add('translate-y-20', 'opacity-0'), 3200);
+    }
+  </script>
+</body>
+</html>

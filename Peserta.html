@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Absensi Peserta - Geomatika</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f1f5f9;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+  </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+  <!-- HEADER PESERTA -->
+  <header class="bg-slate-900 text-white shadow-md border-b border-slate-800">
+    <div class="max-w-xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-full bg-slate-800 flex items-center justify-center border border-slate-700 overflow-hidden shrink-0">
+          <img src="FIX.png" alt="Logo Geomatika" class="w-full h-full object-cover rounded-full" />
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight">Presensi Peserta</h1>
+          <p class="text-xs text-slate-400">Sesi: <span id="session-badge" class="font-mono-code text-emerald-400 font-semibold">ABSEN-ANGKATAN-2026</span></p>
+        </div>
+      </div>
+
+      <div class="text-right">
+        <div id="realtime-clock" class="font-mono-code text-lg sm:text-xl font-bold text-emerald-400">00:00:00</div>
+        <div id="realtime-date" class="text-[11px] text-slate-300">Memuat tanggal...</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- KONTEN UTAMA FORM DATA DIRI PESERTA -->
+  <main class="flex-1 max-w-xl w-full mx-auto px-4 py-6 space-y-5">
+
+    <!-- FORM INPUT DATA DIRI -->
+    <section class="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="bg-indigo-600 text-white px-6 py-4">
+        <h2 class="font-bold text-base flex items-center gap-2">
+          <i class="fa-solid fa-id-card"></i>
+          Masukkan Data Diri Anda
+        </h2>
+        <p class="text-xs text-indigo-100 mt-0.5">
+          Ketik NIM Anda untuk mengisi nama otomatis, atau ketik NIM &amp; Nama Lengkap secara manual.
+        </p>
+      </div>
+
+      <form onsubmit="submitParticipantAttendance(event)" class="p-6 space-y-4">
+        <div>
+          <label for="peserta-nim" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+            NIM Peserta <span class="text-rose-500">*</span>
+          </label>
+          <input
+            type="text"
+            id="peserta-nim"
+            list="nim-datalist"
+            oninput="handleNimInput()"
+            placeholder="Contoh: 1"
+            required
+            autocomplete="off"
+            class="w-full font-mono-code text-base font-bold bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"
+          />
+          <datalist id="nim-datalist"></datalist>
+        </div>
+
+        <div>
+          <label for="peserta-nama" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+            Nama Lengkap <span class="text-rose-500">*</span>
+          </label>
+          <input
+            type="text"
+            id="peserta-nama"
+            list="nama-datalist"
+            oninput="handleNameInput()"
+            placeholder="Masukkan Nama Lengkap Anda"
+            required
+            autocomplete="off"
+            class="w-full text-base font-semibold bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"
+          />
+          <datalist id="nama-datalist"></datalist>
+        </div>
+
+        <!-- KARTU PRATINJAU LANGSUNG SAAT MENGISI DATA -->
+        <div class="bg-slate-900 text-white rounded-2xl p-4 space-y-2.5 border border-slate-700">
+          <div class="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-400">
+            <span>Pratinjau Data Kehadiran</span>
+            <span id="match-status-badge" class="text-slate-400 font-semibold">Menunggu Input</span>
+          </div>
+          <div class="flex items-center gap-3 pt-1">
+            <div id="preview-nim" class="min-w-12 h-12 px-2.5 rounded-xl bg-indigo-600 font-mono-code font-extrabold text-base flex items-center justify-center">
+              NIM
+            </div>
+            <div class="min-w-0 flex-1">
+              <div id="preview-nama" class="font-bold text-base truncate text-white">
+                Nama Peserta Akan Tampil di Sini
+              </div>
+              <div class="flex items-center gap-3 text-xs text-slate-300 mt-0.5 font-mono-code">
+                <span><i class="fa-regular fa-clock text-emerald-400 mr-1"></i><span id="preview-time">00:00:00</span></span>
+                <span id="preview-status" class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-sans font-semibold">Hadir</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base py-3.5 px-6 rounded-xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer"
+        >
+          <i class="fa-solid fa-check-circle"></i> Kirim Kehadiran Sekarang
+        </button>
+      </form>
+    </section>
+
+    <!-- BUKTI KEHADIRAN TERAKHIR PESERTA -->
+    <section id="receipt-card" class="hidden bg-emerald-50 border-2 border-emerald-300 rounded-3xl p-5 space-y-2 shadow-xs">
+      <div class="flex items-center gap-2 text-emerald-800 font-bold text-sm">
+        <i class="fa-solid fa-circle-check text-emerald-600 text-lg"></i>
+        Presensi Berhasil Tercatat!
+      </div>
+      <div class="bg-white rounded-2xl p-4 border border-emerald-200 text-sm space-y-1.5">
+        <div class="flex justify-between"><span class="text-slate-500">NIM:</span> <span id="receipt-nim" class="font-mono-code font-bold text-slate-800">-</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Nama:</span> <span id="receipt-nama" class="font-bold text-slate-800">-</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Waktu Absen:</span> <span id="receipt-waktu" class="font-mono-code font-semibold text-slate-800">-</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Status:</span> <span id="receipt-status" class="font-bold text-emerald-600">-</span></div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="text-center py-4 text-xs text-slate-400">
+    Sistem Presensi Barcode Tunggal &bull; Halaman Peserta
+  </footer>
+
+  <script>
+    const STORAGE_KEY = 'absensi_angkatan_shared_v1';
+    const SETTINGS_KEY = 'absensi_angkatan_settings_v1';
+
+    const DEFAULT_PARTICIPANTS = [
+      { nim: "1", nama: "Leni Marizka" }, { nim: "2", nama: "Habibi Qurrotu Aini" },
+      { nim: "3", nama: "Gilang Rafly Hermansyah" }, { nim: "4", nama: "Diva Aulia Putri" },
+      { nim: "5", nama: "Abelia Dwi Ariyanto" }, { nim: "6", nama: "Alya Mufidah" },
+      { nim: "7", nama: "Diffi Putri Athaya" }, { nim: "8", nama: "Aliya Dian Susanti" },
+      { nim: "9", nama: "Afif Ardean" }, { nim: "10", nama: "Siti Nur Asmilah" },
+      { nim: "11", nama: "Krisna Gloria Grace Ambarita" }, { nim: "12", nama: "Windy Oktavia Nadeak" },
+      { nim: "13", nama: "Rayza Virta Safitri" }, { nim: "14", nama: "Syakira Nova Amelya" },
+      { nim: "15", nama: "Naila Sakinah Rendra Putri" }, { nim: "16", nama: "Dimas Rolando Jahri Ndruru" },
+      { nim: "17", nama: "Adelia Afrianti" }, { nim: "18", nama: "Sekar Dwi Asih" },
+      { nim: "19", nama: "Siska E Pakpahan" }, { nim: "20", nama: "Zuhdi Irsadi" },
+      { nim: "21", nama: "Davly Togu Pardamean Simangunsong" }, { nim: "22", nama: "Marcelina Claudia Saragih" },
+      { nim: "23", nama: "Achmad Nazaruddin" }, { nim: "24", nama: "Mahryza Poetra Permana Billah" },
+      { nim: "25", nama: "Dimas Bagus Noor Abyand" }, { nim: "26", nama: "Devina Rahma Saskia" },
+      { nim: "27", nama: "M. Vicky Akbar" }, { nim: "28", nama: "Vina Ulandari" },
+      { nim: "29", nama: "Rafika Dian Amandes" }, { nim: "30", nama: "Melinda Veronika Manik" },
+      { nim: "31", nama: "Athallah Salman" }, { nim: "32", nama: "Sariah Nasari Siallagan" },
+      { nim: "33", nama: "Syifa Al Zahra" }, { nim: "34", nama: "Mella Febryana" },
+      { nim: "35", nama: "RIZKI OKTAVIANI" }, { nim: "36", nama: "M. Irfan" },
+      { nim: "37", nama: "Henrico Dahlan Simatupang" }, { nim: "38", nama: "Noel Christian Desloni. N" },
+      { nim: "39", nama: "Rheifhaldo Firza Navis" }, { nim: "40", nama: "Vivi Amelia Agatha" },
+      { nim: "41", nama: "Hilal Maulid Nazardi" }, { nim: "42", nama: "Zaki Yusuf Qodrowi" },
+      { nim: "43", nama: "Asham Rahan Zalria" }, { nim: "44", nama: "Ajeng Siti Rahayu" },
+      { nim: "45", nama: "Ria Meliyza" }, { nim: "46", nama: "Viki Andrean" },
+      { nim: "47", nama: "Diana Warman" }, { nim: "48", nama: "Intan Nuraisyah" },
+      { nim: "49", nama: "Bintang Nito Alfath" }, { nim: "50", nama: "Hemas Paramesti" },
+      { nim: "51", nama: "Nova Astuti" }, { nim: "52", nama: "Florentina Isabelia Tobing" },
+      { nim: "53", nama: "Beckham Assa Marolop Hutabarat" }, { nim: "54", nama: "Karisa Zahro" },
+      { nim: "55", nama: "Angel Fathonah" }, { nim: "57", nama: "Rahmi Aryati" },
+      { nim: "58", nama: "Lutfi Fadilla" }, { nim: "59", nama: "Dinda Nurhayati" },
+      { nim: "60", nama: "M. Daffa Yufrizal" }, { nim: "61", nama: "Sulthan Araziq" },
+      { nim: "62", nama: "Anugrah Cahyani" }, { nim: "63", nama: "Dion Pratama Simamora" },
+      { nim: "64", nama: "Muhammad Yunus Kifli" }, { nim: "65", nama: "Akbar Damara Daffa" },
+      { nim: "66", nama: "Rizka Aulia Septianingrum" }, { nim: "67", nama: "Agathis Putra Epriza Oktora" },
+      { nim: "68", nama: "Waja Subisma" }, { nim: "69", nama: "Daviya Assyara Lova" },
+      { nim: "70", nama: "Laila Azzahra Putri Ridho" }, { nim: "71", nama: "Sakti Artadinata Ramadhan" },
+      { nim: "72", nama: "Fika Armelia" }, { nim: "73", nama: "Carolins Agatha Br Simbolon" },
+      { nim: "74", nama: "Rasyfa Muhamad Rafli" }, { nim: "75", nama: "Strata Agung Persada M." },
+      { nim: "76", nama: "I Gusti Ayu Windestry Devi" }, { nim: "77", nama: "Ahmad Dahlan Juliawan Hasibuan" },
+      { nim: "78", nama: "Muhammad Aziz" }, { nim: "79", nama: "Dheya Nabila Meisya Putri" },
+      { nim: "80", nama: "Rizki Maulana" }, { nim: "81", nama: "Sasneta Margaretha Sihombing" },
+      { nim: "82", nama: "Yul Dwi Muqarrib" }, { nim: "83", nama: "Ridho Naufal Attalla" },
+      { nim: "84", nama: "Paris Simanjuntak" }, { nim: "86", nama: "Novita Ariyanti" },
+      { nim: "87", nama: "Ananta Krisnanto" }, { nim: "88", nama: "Aldo Priski Sihombing" },
+      { nim: "89", nama: "Zarima Anifah" }, { nim: "90", nama: "Alfansa Eka Widyanto" },
+      { nim: "91", nama: "Charlie Elsan Prasetya Hulu" }, { nim: "92", nama: "Muslim Riadi" },
+      { nim: "93", nama: "Katharina Listania Putri" }, { nim: "95", nama: "Muhammad Daffa" },
+      { nim: "96", nama: "Aditya Prayoga" }, { nim: "97", nama: "Dinda Bintang Julytantia" },
+      { nim: "98", nama: "Brayn Fran's Halomoan Simanjuntak" }, { nim: "99", nama: "Absalom Elbonardo Cesare Hasugian" },
+      { nim: "100", nama: "Ruben Bahari Tampubolon" }, { nim: "101", nama: "Risya Cahya Meivia" },
+      { nim: "102", nama: "M. Raynaldhi Adrico Juniar" }, { nim: "104", nama: "Arjun Oppusunggu" },
+      { nim: "105", nama: "Fahri Putra" }, { nim: "106", nama: "Serin" },
+      { nim: "107", nama: "Philip Anugrah Alexander" }, { nim: "108", nama: "Marchel Ronaldo Simangunsong" },
+      { nim: "109", nama: "Cifli A. Nainggolan" }, { nim: "110", nama: "Patricya Lamtio Sari Pratiwi Nasution" },
+      { nim: "111", nama: "Daffa Tsabitah Akbar" }, { nim: "112", nama: "Dirga Cahyo" },
+      { nim: "113", nama: "Hafizuddin Ghani Ifkar" }, { nim: "114", nama: "Tri Irga Kurniawan. CA" },
+      { nim: "115", nama: "Ammar Abdurrahman" }, { nim: "116", nama: "Repiyana Putri Sahera" },
+      { nim: "117", nama: "Hiskia Edwardo Sijabat" }, { nim: "118", nama: "Bachtiar Riva" },
+      { nim: "119", nama: "Raditya Viendra" }, { nim: "120", nama: "M. Ferdian Yusuf" },
+      { nim: "121", nama: "Marsella Hutagaol" }, { nim: "122", nama: "Farel Hamka Aji Pratama" },
+      { nim: "123", nama: "Esra Dormiana Br. Rumapea" }, { nim: "124", nama: "Kristian Rio Aritonang" },
+      { nim: "125", nama: "Marcellino Fras Jaya Sianipar" }, { nim: "126", nama: "Dimas Miraj Erlangga" },
+      { nim: "128", nama: "Tegar Adi Nugroho" }, { nim: "129", nama: "Rian Dearson Simanjuntak" },
+      { nim: "130", nama: "Dessy Amellina Putri" }, { nim: "131", nama: "Fran Rikki Sianipar" },
+      { nim: "132", nama: "Yusuf Anaqi" }, { nim: "133", nama: "Rasya Risaldo" },
+      { nim: "134", nama: "Syifa Novela Anggraeni" }, { nim: "135", nama: "Made Briandhika Julistio" },
+      { nim: "137", nama: "M. Yudha Farrulian AZ" }, { nim: "138", nama: "Muhammad Kelvin Dedy Hariyadi" },
+      { nim: "139", nama: "M. Anwar Faiz Absor" }, { nim: "140", nama: "Ahmad Pasha Oganta" },
+      { nim: "141", nama: "M. Naufal" }, { nim: "142", nama: "Indra Ryan" },
+      { nim: "143", nama: "Fitrah Al Baihaqi" }
+    ];
+
+    let participants = [];
+
+    document.addEventListener('DOMContentLoaded', () => {
+      loadParticipants();
+      syncSessionInfo();
+      startClock();
+    });
+
+    function getSettings() {
+      const saved = localStorage.getItem(SETTINGS_KEY);
+      return saved ? JSON.parse(saved) : { sessionCode: 'ABSEN-ANGKATAN-2026', lateThreshold: '08:00:00' };
+    }
+
+    function syncSessionInfo() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const scanParam = urlParams.get('scan');
+      const settings = getSettings();
+      document.getElementById('session-badge').textContent = scanParam || settings.sessionCode;
+    }
+
+    function loadParticipants() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        participants = JSON.parse(saved);
+      } else {
+        participants = DEFAULT_PARTICIPANTS.map(p => ({
+          nim: p.nim, nama: p.nama, status: 'Belum Hadir', waktu: '-', tanggal: '-'
+        }));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(participants));
+      }
+      document.getElementById('nim-datalist').innerHTML = participants.map(p => `<option value="${p.nim}">${p.nama}</option>`).join('');
+      document.getElementById('nama-datalist').innerHTML = participants.map(p => `<option value="${p.nama}">NIM: ${p.nim}</option>`).join('');
+    }
+
+    function getCurrentTimestamp() {
+      const now = new Date();
+      const time = now.toTimeString().split(' ')[0];
+      const date = now.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' });
+      const threshold = getSettings().lateThreshold || '08:00:00';
+      const status = time > threshold ? 'Terlambat' : 'Hadir';
+      return { time, date, status };
+    }
+
+    function startClock() {
+      const tick = () => {
+        const now = new Date();
+        document.getElementById('realtime-clock').textContent = now.toLocaleTimeString('id-ID', { hour12: false });
+        document.getElementById('realtime-date').textContent = now.toLocaleDateString('id-ID', {
+          weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+        });
+        const { time, status } = getCurrentTimestamp();
+        document.getElementById('preview-time').textContent = time;
+        const stEl = document.getElementById('preview-status');
+        stEl.textContent = status;
+        stEl.className = status === 'Terlambat'
+          ? 'px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-sans font-semibold'
+          : 'px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-sans font-semibold';
+      };
+      tick();
+      setInterval(tick, 1000);
+    }
+
+    function handleNimInput() {
+      const nimVal = document.getElementById('peserta-nim').value.trim();
+      const found = participants.find(p => p.nim.toLowerCase() === nimVal.toLowerCase());
+      if (found) {
+        document.getElementById('peserta-nama').value = found.nama;
+      }
+      updatePreview();
+    }
+
+    function handleNameInput() {
+      const namaVal = document.getElementById('peserta-nama').value.trim();
+      const found = participants.find(p => p.nama.toLowerCase() === namaVal.toLowerCase());
+      if (found && !document.getElementById('peserta-nim').value.trim()) {
+        document.getElementById('peserta-nim').value = found.nim;
+      }
+      updatePreview();
+    }
+
+    function updatePreview() {
+      const nimVal = document.getElementById('peserta-nim').value.trim();
+      const namaVal = document.getElementById('peserta-nama').value.trim();
+      document.getElementById('preview-nim').textContent = nimVal || 'NIM';
+      document.getElementById('preview-nama').textContent = namaVal || 'Nama Peserta Akan Tampil di Sini';
+
+      const badge = document.getElementById('match-status-badge');
+      const found = participants.find(p => p.nim.toLowerCase() === nimVal.toLowerCase());
+      if (!nimVal && !namaVal) {
+        badge.textContent = 'Menunggu Input';
+        badge.className = 'text-slate-400 font-semibold';
+      } else if (found) {
+        badge.textContent = 'Terdaftar di Database';
+        badge.className = 'text-emerald-400 font-semibold';
+      } else {
+        badge.textContent = 'Peserta Baru';
+        badge.className = 'text-amber-300 font-semibold';
+      }
+    }
+
+    function submitParticipantAttendance(e) {
+      e.preventDefault();
+      loadParticipants(); // Ambil data terbaru agar tidak menimpa perubahan admin
+      const nim = document.getElementById('peserta-nim').value.trim();
+      const nama = document.getElementById('peserta-nama').value.trim();
+      if (!nim || !nama) return;
+
+      const { time, date, status } = getCurrentTimestamp();
+      const idx = participants.findIndex(p => p.nim.toLowerCase() === nim.toLowerCase());
+
+      if (idx !== -1) {
+        participants[idx].nama = nama;
+        participants[idx].status = status;
+        participants[idx].waktu = time;
+        participants[idx].tanggal = date;
+      } else {
+        participants.unshift({ nim, nama, status, waktu: time, tanggal: date });
+      }
+
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(participants));
+
+      // Tampilkan Bukti Kehadiran
+      document.getElementById('receipt-nim').textContent = nim;
+      document.getElementById('receipt-nama').textContent = nama;
+      document.getElementById('receipt-waktu').textContent = `${time} (${date})`;
+      const rStatus = document.getElementById('receipt-status');
+      rStatus.textContent = status;
+      rStatus.className = status === 'Terlambat' ? 'font-bold text-amber-600' : 'font-bold text-emerald-600';
+      document.getElementById('receipt-card').classList.remove('hidden');
+
+      document.getElementById('peserta-nim').value = '';
+      document.getElementById('peserta-nama').value = '';
+      updatePreview();
+    }
+  </script>
+</body>
+</html>
